@@ -92,7 +92,18 @@ async function main() {
     body: JSON.stringify({ action: 'checkEntitlement', idToken: idToken }),
   });
   const data = await res.json(); // always HTTP 200 from Apps Script — errors are in the body
+
+  // LIFF sessions outlive the 1h ID token: reopening the page restores the session
+  // (isLoggedIn() === true) but getIDToken() returns the original, expired token.
+  // Force one fresh login; the flag stops a loop if invalid_token has another cause.
+  if (data.error === 'invalid_token' && !sessionStorage.getItem('reloginTried')) {
+    sessionStorage.setItem('reloginTried', '1');
+    liff.logout();
+    liff.login();
+    return;
+  }
   if (data.error) throw data.error;
+  sessionStorage.removeItem('reloginTried');
   render(data);
 }
 
