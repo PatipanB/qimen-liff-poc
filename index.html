@@ -1,20 +1,79 @@
 <!doctype html>
-<html>
+<html lang="th">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Qimen POC</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; background: #f5f5f7; max-width: 480px; margin-inline: auto; }
+  #status { padding: 14px 16px; border-radius: 12px; color: #fff; font-weight: 700; text-align: center; margin-bottom: 16px; background: #9e9e9e; }
+  #status.pro { background: linear-gradient(135deg, #b8860b, #ffb300); }
+  #status.error { background: #d32f2f; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px; border: 1px solid #e0e0e0; }
+  .card h2 { margin: 0 0 4px; font-size: 1rem; }
+  .card p { margin: 0 0 10px; font-size: .85rem; color: #666; }
+  .card.locked { opacity: .55; }
+  .card.locked h2::after { content: " 🔒"; }
+  .badge { float: right; font-size: .7rem; padding: 2px 8px; border-radius: 999px; background: #e8f5e9; color: #2e7d32; font-weight: 600; }
+  .locked .badge { background: #eee; color: #757575; }
+  button, input[type=date] { font-size: 1rem; padding: 8px 12px; border-radius: 8px; border: 1px solid #ccc; }
+  button { background: #06c755; color: #fff; border: none; } /* LINE green */
+  button:disabled, input:disabled { background: #e0e0e0; color: #9e9e9e; }
+  .result { margin-top: 8px; font-size: .9rem; }
+  #userid { font-size: .7rem; color: #999; word-break: break-all; margin-top: 20px; }
+</style>
 </head>
 <body>
-<h3>Qimen entitlement demo</h3>
-<pre id="out" style="white-space:pre-wrap;word-break:break-all">loading…</pre>
+<div id="status">กำลังตรวจสอบสิทธิ์… / checking…</div>
+
+<div class="card">
+  <span class="badge">FREE</span>
+  <h2>ดูดวงวันนี้ · Today's chart</h2>
+  <p>เปิดให้ทุกคน · available to everyone</p>
+  <button onclick="readToday()">เปิดดวงวันนี้</button>
+  <div class="result" id="result-today"></div>
+</div>
+
+<div class="card locked" id="card-past">
+  <span class="badge">PRO</span>
+  <h2>ดูดวงย้อนหลัง · Past-date lookup</h2>
+  <p>เฉพาะสมาชิก PRO · PRO members only</p>
+  <input type="date" id="past-date" disabled>
+  <button id="past-btn" onclick="readPast()" disabled>เปิดดวงย้อนหลัง</button>
+  <div class="result" id="result-past"></div>
+</div>
+
+<div id="userid"></div>
 
 <script>
 const LIFF_ID = '2010609681-qOoO20gy';
 const API_URL = 'https://script.google.com/macros/s/AKfycbzER1dmQSPiTRzMTae3SGGZEDw5WgBm-N_X9YjCnTamo4ItdfPBJRosmHiODNuLvWZA/exec';
 
-const out = document.getElementById('out');
+const $ = (id) => document.getElementById(id);
+
+function render(data) {
+  const status = $('status');
+  if (data.tier === 'pro') {
+    status.textContent = '⭐ PRO จนถึง ' + data.expiresAt;
+    status.classList.add('pro');
+    $('card-past').classList.remove('locked');
+    $('past-date').disabled = false;
+    $('past-btn').disabled = false;
+  } else {
+    status.textContent = 'FREE · อัปเกรดเพื่อปลดล็อก PRO';
+  }
+  $('userid').textContent = 'LINE userId (ส่งให้แอดมิน): ' + data.userId;
+}
+
+// ponytail: fake feature bodies — POC proves the gate renders, the real app supplies real features
+function readToday() {
+  $('result-today').textContent = '✅ ดวงประจำวันที่ ' + new Date().toLocaleDateString('th-TH');
+}
+function readPast() {
+  const d = $('past-date').value;
+  $('result-past').textContent = d ? '✅ ดวงย้อนหลังวันที่ ' + d : 'เลือกวันที่ก่อน';
+}
 
 async function main() {
   await liff.init({ liffId: LIFF_ID });
@@ -23,7 +82,6 @@ async function main() {
     return;
   }
   const idToken = liff.getIDToken(); // cached; expires ~1h — invalid_token below means stale tab, reopen the link
-  out.textContent = 'checking entitlement…';
 
   // Content-Type text/plain on purpose: a CORS "simple request", no OPTIONS preflight.
   // Apps Script redirects POSTs to script.googleusercontent.com and cannot answer preflight,
@@ -34,16 +92,14 @@ async function main() {
     body: JSON.stringify({ action: 'checkEntitlement', idToken: idToken }),
   });
   const data = await res.json(); // always HTTP 200 from Apps Script — errors are in the body
-  if (data.error) {
-    out.textContent = 'Error: ' + data.error;
-    return;
-  }
-  out.textContent =
-    (data.tier === 'pro' ? 'You are PRO until ' + data.expiresAt : 'You are FREE') +
-    '\n\nYour LINE userId (copy & send to admin):\n' + data.userId;
+  if (data.error) throw data.error;
+  render(data);
 }
 
-main().catch(function (e) { out.textContent = 'Error: ' + e; });
+main().catch(function (e) {
+  $('status').textContent = 'Error: ' + e;
+  $('status').classList.add('error');
+});
 </script>
 </body>
 </html>
