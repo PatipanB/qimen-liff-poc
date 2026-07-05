@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qimen POC</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+<h3>Qimen entitlement demo</h3>
+<pre id="out" style="white-space:pre-wrap;word-break:break-all">loading…</pre>
+
+<script>
+const LIFF_ID = '2010609681-qOoO20gy';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzER1dmQSPiTRzMTae3SGGZEDw5WgBm-N_X9YjCnTamo4ItdfPBJRosmHiODNuLvWZA/exec';
+
+const out = document.getElementById('out');
+
+async function main() {
+  await liff.init({ liffId: LIFF_ID });
+  if (!liff.isLoggedIn()) {
+    liff.login(); // redirects to LINE Login, comes back to this page
+    return;
+  }
+  const idToken = liff.getIDToken(); // cached; expires ~1h — invalid_token below means stale tab, reopen the link
+  out.textContent = 'checking entitlement…';
+
+  // Content-Type text/plain on purpose: a CORS "simple request", no OPTIONS preflight.
+  // Apps Script redirects POSTs to script.googleusercontent.com and cannot answer preflight,
+  // so application/json would fail. Backend JSON.parses the raw body.
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ action: 'checkEntitlement', idToken: idToken }),
+  });
+  const data = await res.json(); // always HTTP 200 from Apps Script — errors are in the body
+  if (data.error) {
+    out.textContent = 'Error: ' + data.error;
+    return;
+  }
+  out.textContent =
+    (data.tier === 'pro' ? 'You are PRO until ' + data.expiresAt : 'You are FREE') +
+    '\n\nYour LINE userId (copy & send to admin):\n' + data.userId;
+}
+
+main().catch(function (e) { out.textContent = 'Error: ' + e; });
+</script>
+</body>
+</html>
